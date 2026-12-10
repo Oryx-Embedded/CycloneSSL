@@ -279,25 +279,36 @@ error_t tls13VerifyRsaPssSignature(TlsContext *context, const uint8_t *message,
    }
    else if(context->peerCertType == TLS_CERT_RSA_PSS_SIGN)
    {
-      //Retrieve the hash algorithm used for signing
-      if(signScheme == TLS_SIGN_SCHEME_RSA_PSS_PSS_SHA256)
+      //An RSASSA-PSS key whose parameters restrict the hash algorithm can only
+      //be used with the matching signature scheme
+      if(context->peerPublicKeySignScheme == TLS_SIGN_SCHEME_NONE ||
+         context->peerPublicKeySignScheme == signScheme)
       {
-         //Select SHA-256 hash algorithm
-         hashAlgo = tlsGetHashAlgo(TLS_HASH_ALGO_SHA256);
-      }
-      else if(signScheme == TLS_SIGN_SCHEME_RSA_PSS_PSS_SHA384)
-      {
-         //Select SHA-384 hash algorithm
-         hashAlgo = tlsGetHashAlgo(TLS_HASH_ALGO_SHA384);
-      }
-      else if(signScheme == TLS_SIGN_SCHEME_RSA_PSS_PSS_SHA512)
-      {
-         //Select SHA-512 hash algorithm
-         hashAlgo = tlsGetHashAlgo(TLS_HASH_ALGO_SHA512);
+         //Retrieve the hash algorithm used for signing
+         if(signScheme == TLS_SIGN_SCHEME_RSA_PSS_PSS_SHA256)
+         {
+            //Select SHA-256 hash algorithm
+            hashAlgo = tlsGetHashAlgo(TLS_HASH_ALGO_SHA256);
+         }
+         else if(signScheme == TLS_SIGN_SCHEME_RSA_PSS_PSS_SHA384)
+         {
+            //Select SHA-384 hash algorithm
+            hashAlgo = tlsGetHashAlgo(TLS_HASH_ALGO_SHA384);
+         }
+         else if(signScheme == TLS_SIGN_SCHEME_RSA_PSS_PSS_SHA512)
+         {
+            //Select SHA-512 hash algorithm
+            hashAlgo = tlsGetHashAlgo(TLS_HASH_ALGO_SHA512);
+         }
+         else
+         {
+            //Invalid signature scheme
+            hashAlgo = NULL;
+         }
       }
       else
       {
-         //Invalid signature scheme
+         //The signature scheme does not match the public key
          hashAlgo = NULL;
       }
    }

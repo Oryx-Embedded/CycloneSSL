@@ -2318,8 +2318,9 @@ typedef struct
    size_t privateKeyLen;                      ///<Length of the private key
    char_t password[TLS_MAX_PASSWORD_LEN + 1]; ///<Password used to decrypt the private key
    TlsCertificateType type;                   ///<End entity certificate type
-   TlsSignatureScheme signScheme;             ///<Signature scheme used to sign the end entity certificate
    TlsNamedGroup namedCurve;                  ///<Named curve used to generate the EC public key
+   TlsSignatureScheme certSignScheme;         ///<Signature scheme used to sign the end entity certificate
+   TlsSignatureScheme publicKeySignScheme;    ///<Signature scheme the public key is restricted to
 } TlsCertDesc;
 
 
@@ -2504,6 +2505,7 @@ struct _TlsContext
    bool_t wrongKeyShare;                     ///<Invalid key share
 
    TlsCertificateType peerCertType;          ///<Peer's certificate type
+   TlsSignatureScheme peerPublicKeySignScheme; ///<Signature scheme the peer's public key is restricted to
    TlsClientAuthMode clientAuthMode;         ///<Client authentication mode
    bool_t clientCertRequested;               ///<This flag tells whether the client certificate is requested
 

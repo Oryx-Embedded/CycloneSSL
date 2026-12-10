@@ -1343,13 +1343,25 @@ __weak_func error_t tls12VerifyServerKeySignature(TlsContext *context,
                signScheme == TLS_SIGN_SCHEME_RSA_PSS_PSS_SHA512)
             {
                //The signature algorithm must be compatible with the key in the
-               //server's end-entity certificate (refer to RFC 5246, section 7.4.3)
+               //server's end-entity certificate
                if(context->peerCertType == TLS_CERT_RSA_PSS_SIGN)
                {
-                  //Verify RSA signature (RSASSA-PSS signature scheme)
-                  error = rsassaPssVerify(&context->peerRsaPublicKey, hashAlgo,
-                     hashAlgo, hashAlgo->digestSize, digest, signature->value,
-                     ntohs(signature->length));
+                  //An RSASSA-PSS key whose parameters restrict the hash
+                  //algorithm can only be used with the matching signature
+                  //scheme
+                  if(context->peerPublicKeySignScheme == TLS_SIGN_SCHEME_NONE ||
+                     context->peerPublicKeySignScheme == signScheme)
+                  {
+                     //Verify RSA signature (RSASSA-PSS signature scheme)
+                     error = rsassaPssVerify(&context->peerRsaPublicKey,
+                        hashAlgo, hashAlgo, hashAlgo->digestSize, digest,
+                        signature->value, ntohs(signature->length));
+                  }
+                  else
+                  {
+                     //The signature scheme does not match the public key
+                     error = ERROR_INVALID_SIGNATURE;
+                  }
                }
                else
                {

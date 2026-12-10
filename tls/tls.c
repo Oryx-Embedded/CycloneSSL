@@ -1368,6 +1368,7 @@ error_t tlsLoadCertificate(TlsContext *context, uint_t index,
    TlsCertificateType certType;
    TlsNamedGroup namedCurve;
    TlsSignatureScheme certSignScheme;
+   TlsSignatureScheme publicKeySignScheme;
 
    //Make sure the TLS context is valid
    if(context == NULL)
@@ -1451,6 +1452,15 @@ error_t tlsLoadCertificate(TlsContext *context, uint_t index,
                   error = tlsGetCertificateSignAlgo(certInfo, &certSignScheme);
                }
 
+               //Check status code
+               if(!error)
+               {
+                  //Retrieve the signature scheme the public key is restricted
+                  //to by its parameters, if any
+                  error = tlsGetPublicKeySignAlgo(&certInfo->tbsCert.subjectPublicKeyInfo,
+                     &publicKeySignScheme);
+               }
+
                //Release previously allocated memory
                tlsFreeMem(certInfo);
             }
@@ -1483,8 +1493,9 @@ error_t tlsLoadCertificate(TlsContext *context, uint_t index,
       cert->privateKey = privateKey;
       cert->privateKeyLen = privateKeyLen;
       cert->type = certType;
-      cert->signScheme = certSignScheme;
       cert->namedCurve = namedCurve;
+      cert->certSignScheme = certSignScheme;
+      cert->publicKeySignScheme = publicKeySignScheme;
 
       //The password if required only for encrypted private keys
       if(password != NULL)

@@ -790,17 +790,17 @@ bool_t tlsIsCertificateAcceptable(TlsContext *context,
          //The signing algorithm for the certificate must be the same as the
          //algorithm for the certificate key (refer to RFC 4346, section 7.4.2)
          if(cert->type == TLS_CERT_RSA_SIGN &&
-            TLS_SIGN_ALGO(cert->signScheme) == TLS_SIGN_ALGO_RSA)
+            TLS_SIGN_ALGO(cert->certSignScheme) == TLS_SIGN_ALGO_RSA)
          {
             acceptable = TRUE;
          }
          else if(cert->type == TLS_CERT_DSS_SIGN &&
-            TLS_SIGN_ALGO(cert->signScheme) == TLS_SIGN_ALGO_DSA)
+            TLS_SIGN_ALGO(cert->certSignScheme) == TLS_SIGN_ALGO_DSA)
          {
             acceptable = TRUE;
          }
          else if(cert->type == TLS_CERT_ECDSA_SIGN &&
-            TLS_SIGN_ALGO(cert->signScheme) == TLS_SIGN_ALGO_ECDSA)
+            TLS_SIGN_ALGO(cert->certSignScheme) == TLS_SIGN_ALGO_ECDSA)
          {
             acceptable = TRUE;
          }
@@ -887,7 +887,7 @@ bool_t tlsIsCertificateAcceptable(TlsContext *context,
    {
       //The signature algorithm used by the CA to sign the current certificate
       //must be sm2sig_sm3 (refer to RFC 8998, section 3.3.3)
-      if(cert->signScheme != TLS_SIGN_SCHEME_SM2SIG_SM3)
+      if(cert->certSignScheme != TLS_SIGN_SCHEME_SM2SIG_SM3)
       {
          acceptable = FALSE;
       }
@@ -904,7 +904,7 @@ bool_t tlsIsCertificateAcceptable(TlsContext *context,
       for(i = 0, acceptable = FALSE; i < n && !acceptable; i++)
       {
          //The certificate must be signed using a valid algorithm
-         if(ntohs(certSignAlgoList->value[i]) == cert->signScheme)
+         if(ntohs(certSignAlgoList->value[i]) == cert->certSignScheme)
          {
             acceptable = TRUE;
          }
@@ -1572,6 +1572,106 @@ error_t tlsGetCertificateSignAlgo(const X509CertInfo *certInfo,
 
 
 /**
+ * @brief Get the signature scheme the public key is restricted to
+ * @param[in] subjectPublicKeyInfo Subject's public key
+ * @param[out] signScheme Signature scheme the public key is restricted to, or
+ *   TLS_SIGN_SCHEME_NONE if its parameters do not restrict the signature scheme
+ * @return Error code
+ **/
+
+error_t tlsGetPublicKeySignAlgo(const X509SubjectPublicKeyInfo *subjectPublicKeyInfo,
+   TlsSignatureScheme *signScheme)
+{
+   error_t error;
+
+   //Check parameters
+   if(subjectPublicKeyInfo == NULL || signScheme == NULL)
+   {
+      return ERROR_INVALID_PARAMETER;
+   }
+
+   //Initialize status code
+   error = NO_ERROR;
+
+   //The public key is not restricted by default
+   *signScheme = TLS_SIGN_SCHEME_NONE;
+
+#if (TLS_RSA_PSS_SIGN_SUPPORT == ENABLED)
+   //RSA-PSS public key?
+   if(OID_COMP(subjectPublicKeyInfo->oid.value,
+      subjectPublicKeyInfo->oid.length, RSASSA_PSS_OID) == 0)
+   {
+      const HashAlgo *hashAlgo;
+      const HashAlgo *maskGenHashAlgo;
+      const X509RsaPssParameters *params;
+
+      //Point to the RSASSA-PSS parameters of the public key
+      params = &subjectPublicKeyInfo->rsaPssParams;
+
+      //When the parameters are present, the key must only be used with the
+      //hash function and the mask generation function they identify
+      if(params->hashAlgo.length > 0)
+      {
+         //MGF1 mask generation function?
+         if(OID_COMP(params->maskGenAlgo.value, params->maskGenAlgo.length,
+            MGF1_OID) == 0)
+         {
+            //Get the hash algorithm the public key is restricted to
+            hashAlgo = x509GetHashAlgo(params->hashAlgo.value,
+               params->hashAlgo.length);
+
+            //Get the MGF hash algorithm the public key is restricted to
+            maskGenHashAlgo = x509GetHashAlgo(params->maskGenHashAlgo.value,
+               params->maskGenHashAlgo.length);
+
+            //RSA-PSS schemes use a salt as long as the digest, so the minimum
+            //salt length must not exceed it
+            if(hashAlgo != NULL && params->saltLen <= hashAlgo->digestSize)
+            {
+               //RSA-PSS schemes use MGF1 with the same hash algorithm as the
+               //signature
+               if(hashAlgo == SHA256_HASH_ALGO &&
+                  maskGenHashAlgo == SHA256_HASH_ALGO)
+               {
+                  *signScheme = TLS_SIGN_SCHEME_RSA_PSS_PSS_SHA256;
+               }
+               else if(hashAlgo == SHA384_HASH_ALGO &&
+                  maskGenHashAlgo == SHA384_HASH_ALGO)
+               {
+                  *signScheme = TLS_SIGN_SCHEME_RSA_PSS_PSS_SHA384;
+               }
+               else if(hashAlgo == SHA512_HASH_ALGO &&
+                  maskGenHashAlgo == SHA512_HASH_ALGO)
+               {
+                  *signScheme = TLS_SIGN_SCHEME_RSA_PSS_PSS_SHA512;
+               }
+               else
+               {
+                  //The hash algorithm is not supported
+                  error = ERROR_UNSUPPORTED_SIGNATURE_ALGO;
+               }
+            }
+            else
+            {
+               //The minimum salt length exceeds the length of the digest
+               error = ERROR_UNSUPPORTED_SIGNATURE_ALGO;
+            }
+         }
+         else
+         {
+            //The MGF algorithm is not supported
+            error = ERROR_UNSUPPORTED_SIGNATURE_ALGO;
+         }
+      }
+   }
+#endif
+
+   //Return status code
+   return error;
+}
+
+
+/**
  * @brief Extract the subject public key from the received certificate
  * @param[in] context Pointer to the TLS context
  * @param[in] subjectPublicKeyInfo Pointer to the subject's public key
@@ -1654,6 +1754,17 @@ error_t tlsReadSubjectPublicKey(TlsContext *context,
          {
             //The certificate contains a valid RSA-PSS public key
             context->peerCertType = TLS_CERT_RSA_PSS_SIGN;
+
+            //Retrieve the signature scheme the public key is restricted to by
+            //its parameters, if any
+            error = tlsGetPublicKeySignAlgo(subjectPublicKeyInfo,
+               &context->peerPublicKeySignScheme);
+
+            //Check status code
+            if(error)
+            {
+               error = ERROR_UNSUPPORTED_CERTIFICATE;
+            }
          }
          else
          {

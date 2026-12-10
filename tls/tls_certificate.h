@@ -68,6 +68,9 @@ error_t tlsGetCertificateType(const X509CertInfo *certInfo,
 error_t tlsGetCertificateSignAlgo(const X509CertInfo *certInfo,
    TlsSignatureScheme *signScheme);
 
+error_t tlsGetPublicKeySignAlgo(const X509SubjectPublicKeyInfo *subjectPublicKeyInfo,
+   TlsSignatureScheme *signScheme);
+
 error_t tlsReadSubjectPublicKey(TlsContext *context,
    const X509SubjectPublicKeyInfo *subjectPublicKeyInfo);
 

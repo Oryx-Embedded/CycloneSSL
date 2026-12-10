@@ -539,7 +539,13 @@ bool_t tlsIsSignAlgoAcceptable(TlsContext *context, uint16_t signScheme,
             signScheme == TLS_SIGN_SCHEME_RSA_PSS_PSS_SHA384 ||
             signScheme == TLS_SIGN_SCHEME_RSA_PSS_PSS_SHA512)
          {
-            acceptable = TRUE;
+            //An RSASSA-PSS key whose parameters restrict the hash algorithm can
+            //only be used with the matching signature scheme
+            if(cert->publicKeySignScheme == TLS_SIGN_SCHEME_NONE ||
+               cert->publicKeySignScheme == signScheme)
+            {
+               acceptable = TRUE;
+            }
          }
       }
    }
@@ -880,11 +886,7 @@ bool_t tlsIsSignAlgoSupported(TlsContext *context, uint16_t signScheme)
       if((cipherSuiteTypes & TLS_CIPHER_SUITE_TYPE_RSA) != 0 ||
          (cipherSuiteTypes & TLS_CIPHER_SUITE_TYPE_TLS13) != 0)
       {
-         //Check whether the X.509 library can parse RSA-PSS certificates
-         if(x509IsSignAlgoSupported(X509_SIGN_ALGO_RSA_PSS))
-         {
-            hashAlgoId = TLS_HASH_ALGO_SHA256;
-         }
+         hashAlgoId = TLS_HASH_ALGO_SHA256;
       }
    }
    else
@@ -897,11 +899,7 @@ bool_t tlsIsSignAlgoSupported(TlsContext *context, uint16_t signScheme)
       if((cipherSuiteTypes & TLS_CIPHER_SUITE_TYPE_RSA) != 0 ||
          (cipherSuiteTypes & TLS_CIPHER_SUITE_TYPE_TLS13) != 0)
       {
-         //Check whether the X.509 library can parse RSA-PSS certificates
-         if(x509IsSignAlgoSupported(X509_SIGN_ALGO_RSA_PSS))
-         {
-            hashAlgoId = TLS_HASH_ALGO_SHA384;
-         }
+         hashAlgoId = TLS_HASH_ALGO_SHA384;
       }
    }
    else
@@ -914,11 +912,7 @@ bool_t tlsIsSignAlgoSupported(TlsContext *context, uint16_t signScheme)
       if((cipherSuiteTypes & TLS_CIPHER_SUITE_TYPE_RSA) != 0 ||
          (cipherSuiteTypes & TLS_CIPHER_SUITE_TYPE_TLS13) != 0)
       {
-         //Check whether the X.509 library can parse RSA-PSS certificates
-         if(x509IsSignAlgoSupported(X509_SIGN_ALGO_RSA_PSS))
-         {
-            hashAlgoId = TLS_HASH_ALGO_SHA512;
-         }
+         hashAlgoId = TLS_HASH_ALGO_SHA512;
       }
    }
    else

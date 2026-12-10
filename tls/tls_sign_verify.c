@@ -299,10 +299,21 @@ error_t tls12VerifySignature(TlsContext *context, const uint8_t *p,
          //server's end-entity certificate (refer to RFC 5246, section 7.4.3)
          if(context->peerCertType == TLS_CERT_RSA_PSS_SIGN)
          {
-            //Verify RSA signature (RSASSA-PSS signature scheme)
-            error = rsassaPssVerify(&context->peerRsaPublicKey, hashAlgo,
-               hashAlgo, hashAlgo->digestSize, context->clientVerifyData,
-               signature->value, ntohs(signature->length));
+            //An RSASSA-PSS key whose parameters restrict the hash algorithm can
+            //only be used with the matching signature scheme
+            if(context->peerPublicKeySignScheme == TLS_SIGN_SCHEME_NONE ||
+               context->peerPublicKeySignScheme == signScheme)
+            {
+               //Verify RSA signature (RSASSA-PSS signature scheme)
+               error = rsassaPssVerify(&context->peerRsaPublicKey, hashAlgo,
+                  hashAlgo, hashAlgo->digestSize, context->clientVerifyData,
+                  signature->value, ntohs(signature->length));
+            }
+            else
+            {
+               //The signature scheme does not match the public key
+               error = ERROR_INVALID_SIGNATURE;
+            }
          }
          else
          {
